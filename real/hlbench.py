@@ -93,9 +93,14 @@ def spawns(path):
 def workers_dir_stats(arm):
     single = linked = 0
     for d in glob.glob(os.path.join(root, "our-" + arm, "*", "bazel-workers")):
-        for dirpath, _, files in os.walk(d):
+        for dirpath, dirs, files in os.walk(d):
+            # Bazel deletes the trash directory asynchronously; it isn't sandbox content.
+            dirs[:] = [x for x in dirs if x != "_moved_trash_dir"]
             for f in files:
-                st = os.lstat(os.path.join(dirpath, f))
+                try:
+                    st = os.lstat(os.path.join(dirpath, f))
+                except FileNotFoundError:
+                    continue
                 if st.st_nlink > 1:
                     linked += 1
                 else:
