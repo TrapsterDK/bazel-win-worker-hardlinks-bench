@@ -1,0 +1,114 @@
+# A/B: hard-linked vs copied inputs in the Windows worker sandbox. See README.md.
+name: bench
+
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: Rounds per job (arm order alternates every round)
+        default: "5"
+      shards:
+        description: Number of parallel bench jobs (JSON list)
+        default: "[1, 2]"
+
+permissions:
+  contents: read
+
+env:
+  MSYS_NO_PATHCONV: "1"
+  MSYS2_ARG_CONV_EXCL: "*"
+  BAZEL_REPO: TrapsterDK/bazel
+  # base: bazelbuild/bazel#33113 (keeps unchanged copies in the worker sandbox).
+  # link: base + the DeletePath read-only fix + hard-linked staging (branch win-worker-hardlinks-bench).
+  BASE_SHA: 15bde1f6a8c77fab9fe2cf6ad3c859d45f7c8469
+  LINK_SHA: a00b5f2cd1f17f3358a301e7b7e342f7e384c89e
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        arm: [base, link]
+    runs-on: windows-latest
+    timeout-minutes: 240
+    steps:
+      - run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+      - id: sha
+        shell: bash
+        run: echo "sha=${{ matrix.arm == 'base' && env.BASE_SHA || env.LINK_SHA }}" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: out
+          key: bazel-bin-${{ steps.sha.outputs.sha }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          "BAZEL_SH=C:\msys64\usr\bin\bash.exe" >> $env:GITHUB_ENV
+          C:\msys64\usr\bin\pacman.exe -S --noconfirm --needed zip unzip patch diffutils
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.BAZEL_REPO }}
+          ref: ${{ steps.sha.outputs.sha }}
+          path: src
+      - if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        working-directory: src
+        run: |
+          bazel --output_user_root=C:/bb build -c opt --color=no --curses=no \
+            --repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1 --repo_env=BAZEL_WINDOWS_SDK_EULA=1 \
+            //src:bazel.exe
+          mkdir -p ../out && cp bazel-bin/src/bazel.exe ../out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bazel-${{ matrix.arm }}
+          path: out/bazel.exe
+
+  bench:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.shards) }}
+    runs-on: windows-latest
+    timeout-minutes: 300
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bazel-*
+          path: bin
+      - name: Versions and environment
+        shell: bash
+        run: |
+          for a in base link; do bin/bazel-$a/bazel.exe --nohome_rc --output_user_root="$RUNNER_TEMP/v-$a" version | grep -i label; bin/bazel-$a/bazel.exe --nohome_rc --output_user_root="$RUNNER_TEMP/v-$a" shutdown; done
+          fsutil fsinfo volumeinfo D: | head -5 || true
+          python --version
+      - name: Sandboxed worker Java build
+        shell: bash
+        run: |
+          # Workspace, output bases and repository cache on one volume, so inputs can be hard linked.
+          python harness/real/gen_workspace.py "$RUNNER_TEMP/rb/ws"
+          python harness/real/hlbench.py "${{ inputs.rounds }}" "$RUNNER_TEMP/rb/ws" "$RUNNER_TEMP/res" "$RUNNER_TEMP/rb" \
+            "base=$PWD/bin/bazel-base/bazel.exe" "link=$PWD/bin/bazel-link/bazel.exe"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: res-${{ matrix.shard }}
+          path: ${{ runner.temp }}/res
+
+  summarize:
+    needs: bench
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: res-*
+          path: res
+      - run: python3 real/summarize.py res | tee -a "$GITHUB_STEP_SUMMARY"
