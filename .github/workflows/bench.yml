@@ -20,8 +20,8 @@ env:
   BAZEL_REPO: TrapsterDK/bazel
   # base: bazelbuild/bazel#33113 (keeps unchanged copies in the worker sandbox).
   # link: base + the DeletePath read-only fix + hard-linked staging (branch win-worker-hardlinks-bench).
-  BASE_SHA: 15bde1f6a8c77fab9fe2cf6ad3c859d45f7c8469
-  LINK_SHA: a00b5f2cd1f17f3358a301e7b7e342f7e384c89e
+  BASE_SHA: 1d29529090d6bd00f701a6b752df43e5868f3a63
+  LINK_SHA: 7a02c34aa9dc52aaa2adad13503844356ca9de52
 
 jobs:
   build:
