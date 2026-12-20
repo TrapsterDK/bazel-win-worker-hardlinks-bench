@@ -85,7 +85,7 @@ jobs:
       - name: Versions and environment
         shell: bash
         run: |
-          for a in base link; do bin/bazel-$a/bazel.exe --nohome_rc --output_user_root="$RUNNER_TEMP/v-$a" version | grep -i label; bin/bazel-$a/bazel.exe --nohome_rc --output_user_root="$RUNNER_TEMP/v-$a" shutdown; done
+          for a in base link; do bin/bazel-$a/bazel.exe --nohome_rc --output_user_root="$RUNNER_TEMP/v-$a" version | head -5 || true; bin/bazel-$a/bazel.exe --nohome_rc --output_user_root="$RUNNER_TEMP/v-$a" shutdown; done
           fsutil fsinfo volumeinfo D: | head -5 || true
           python --version
       - name: Sandboxed worker Java build
