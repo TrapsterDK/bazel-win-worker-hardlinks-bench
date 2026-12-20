@@ -23,7 +23,7 @@ import threading
 import time
 
 rounds = int(sys.argv[1])
-ws, res, root = sys.argv[2:5]
+ws, res, root = (os.path.abspath(p) for p in sys.argv[2:5])
 arms = dict(a.split("=", 1) for a in sys.argv[5:])
 os.makedirs(res, exist_ok=True)
 
@@ -143,7 +143,8 @@ for r in range(rounds):
     for pos, arm in enumerate(order):
         restore()
         bazel(arm, "shutdown")
-        bazel(arm, "clean", "--expunge")
+        if bazel(arm, "clean", "--expunge") != 0:
+            sys.exit("clean --expunge failed for " + arm)
         for phase in ("clean", "incr", "noop"):
             if phase == "incr":
                 change_api(r)
