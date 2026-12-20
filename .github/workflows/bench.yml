@@ -94,7 +94,7 @@ jobs:
           # Workspace, output bases and repository cache on one volume, so inputs can be hard linked.
           python harness/real/gen_workspace.py "$RUNNER_TEMP/rb/ws"
           python harness/real/hlbench.py "${{ inputs.rounds }}" "$RUNNER_TEMP/rb/ws" "$RUNNER_TEMP/res" "$RUNNER_TEMP/rb" \
-            "base=$PWD/bin/bazel-base/bazel.exe" "link=$PWD/bin/bazel-link/bazel.exe"
+            "base=$(pwd -W)/bin/bazel-base/bazel.exe" "link=$(pwd -W)/bin/bazel-link/bazel.exe"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
